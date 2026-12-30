@@ -48,9 +48,9 @@ references to a chist session and a LoopKit thread. Each field is a single line
 of at most 1,500 characters, and input is limited to 8,192 characters.
 
 The record lives in `.agents/task.md` at the repository root. Handoff adds a
-repository-local ignore entry when necessary and refuses tracked content,
+repository-local ignore entries for the handoff and its temporary files and refuses tracked content,
 symlinks and existing notes that it did not create. Subsequent writes replace
-its own record atomically. The CLI masks common credential formats, but callers
+its own record through a private temporary directory and exclusive publication. Concurrent changes are preserved, and a failed update can leave the previous record in an ignored `.agents/.task-*/previous` file. The CLI masks common credential formats, but callers
 must keep private data and transcripts out of the record. Reading a record does
 not launch an agent, execute its contents or copy any session history.
 

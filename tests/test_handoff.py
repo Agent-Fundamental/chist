@@ -109,6 +109,75 @@ class TestHandoff(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Git working tree'):
             self.write()
 
+    def test_quoted_credentials_and_nested_json(self):
+        data = dict(self.record, done='password="many secret words" token=\'more private words\'')
+        self.write(data)
+        content = (self.root/'.agents/task.md').read_text()
+        self.assertNotIn('secret words', content)
+        self.assertNotIn('private words', content)
+        with patch('sys.stdin', io.StringIO('['*2000 + ']'*2000)), patch('sys.stderr', io.StringIO()) as out:
+            self.assertEqual(cli.main(['handoff', '--write']), 1)
+            self.assertIn('nested too deeply', out.getvalue())
+
+    def test_trailing_space_in_repository_name(self):
+        for name in ('sibling', 'sibling '):
+            subprocess.run(['git', 'init', '-q', str(self.root/name)], check=True)
+        os.chdir(self.root/'sibling ')
+        self.write()
+        self.assertTrue((self.root/'sibling '/'.agents/task.md').exists())
+        self.assertFalse((self.root/'sibling'/'.agents').exists())
+
+    def test_empty_template_and_narrow_ignores(self):
+        template = self.root/'empty-template'
+        template.mkdir()
+        target = self.root/'empty-repo'
+        subprocess.run(['git', 'init', '-q', '--template', str(template), str(target)], check=True)
+        os.chdir(target)
+        self.assertFalse((target/'.git/info').exists())
+        self.write()
+        (target/'.agents/other.txt').write_text('visible')
+        tmp = target/'.agents/.task-interrupted'
+        tmp.mkdir()
+        (tmp/'new').write_text('private draft')
+        self.assertEqual(subprocess.run(['git', 'check-ignore', '-q', '.agents/other.txt']).returncode, 1)
+        self.assertEqual(subprocess.run(['git', 'check-ignore', '-q', '.agents/.task-interrupted/new']).returncode, 0)
+        self.assertNotIn('/.agents/\n', (target/'.git/info/exclude').read_text())
+        exclude = target/'.git/info/exclude'
+        before = exclude.read_text()
+        self.write()
+        self.assertEqual(exclude.read_text(), before)
+
+    def test_existing_task_only_ignore_also_protects_temporary_data(self):
+        (self.root/'.git/info/exclude').write_text('/.agents/task.md\n')
+        self.write()
+        self.assertEqual(subprocess.run(['git', 'check-ignore', '-q', '.agents/.task-interrupted/new']).returncode, 0)
+
+    def test_unmanaged_concurrent_creation_is_preserved(self):
+        self.write()
+        original = os.rename
+        def replace_before_move(*args, **kwargs):
+            (self.root/'.agents/task.md').write_text('new unmanaged notes')
+            return original(*args, **kwargs)
+        with patch.object(handoff.os, 'rename', side_effect=replace_before_move):
+            with self.assertRaisesRegex(ValueError, 'unmanaged'):
+                self.write()
+        self.assertEqual((self.root/'.agents/task.md').read_text(), 'new unmanaged notes')
+        self.assertEqual(list((self.root/'.agents').iterdir()), [self.root/'.agents/task.md'])
+
+    def test_concurrent_new_destination_keeps_both_records(self):
+        self.write()
+        original = os.link
+        def create_destination(*args, **kwargs):
+            (self.root/'.agents/task.md').write_text('another tool created this')
+            return original(*args, **kwargs)
+        with patch.object(handoff.os, 'link', side_effect=create_destination):
+            with self.assertRaisesRegex(ValueError, 'previous notes remain'):
+                self.write()
+        self.assertEqual((self.root/'.agents/task.md').read_text(), 'another tool created this')
+        previous = list((self.root/'.agents').glob('.task-*/previous'))
+        self.assertEqual(len(previous), 1)
+        self.assertEqual(previous[0].read_text(), handoff.render(self.record))
+
     def test_worktree_uses_local_exclude(self):
         subprocess.run(['git', '-c', 'user.email=test@example.invalid', '-c', 'user.name=Test', 'commit', '-q', '--allow-empty', '-m', 'init'], check=True)
         tree = self.root/'tree'
