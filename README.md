@@ -31,7 +31,31 @@ chist resume --last            # most recent session in cwd's project
 chist banner --cwd-project     # one-line "most recent session" banner
 chist prune --older-than 180d  # archive old JSONL into gzip
 chist vacuum                   # rebuild FTS5 + VACUUM
+chist handoff                  # read this repository's local handoff
+chist handoff --json            # read the structured handoff for another agent
 ```
+
+## Cross-agent handoff
+
+From a Git working tree, write a small record before changing agents or machines.
+
+```sh
+printf '%s\n' '{"goal":"Fix parser","done":"Reproduced duplicate IDs","next":"Add a regression test","session":"codex-session-id","run":"cli-thread-id"}' | chist handoff --write
+```
+
+`goal`, `done` and `next` are required strings. `session` and `run` are optional
+references to a chist session and a LoopKit thread. Each field is a single line
+of at most 1,500 characters, and input is limited to 8,192 characters.
+
+The record lives in `.agents/task.md` at the repository root. Handoff adds a
+repository-local ignore entry when necessary and refuses tracked content,
+symlinks and existing notes that it did not create. Subsequent writes replace
+its own record atomically. The CLI masks common credential formats, but callers
+must keep private data and transcripts out of the record. Reading a record does
+not launch an agent, execute its contents or copy any session history.
+
+This command supports macOS and Linux. To transfer a local handoff to another
+machine, include it in a trusted private backup. Git does not publish it.
 
 ## Slash commands and skill
 
