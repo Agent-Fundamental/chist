@@ -181,6 +181,18 @@ def _cmd_vacuum(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_handoff(args: argparse.Namespace) -> int:
+    from chistlib import handoff
+    import json
+    try:
+        data = handoff.write(sys.stdin.read(8193)) if args.write else handoff.read()
+    except (ValueError, OSError) as exc:
+        print(f"handoff: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(data, ensure_ascii=False) if args.json else handoff.render(data), end="\n")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="chist", description="Claude Code history manager")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -239,6 +251,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     pv = sub.add_parser("vacuum", help="rebuild FTS5 index and VACUUM the db")
     pv.set_defaults(func=_cmd_vacuum)
+
+    ph = sub.add_parser("handoff", help="read or write the local cross-agent handoff")
+    ph.add_argument("--write", action="store_true", help="read a small JSON record from stdin")
+    ph.add_argument("--json", action="store_true", help="emit the record as JSON")
+    ph.set_defaults(func=_cmd_handoff)
 
     return p
 
