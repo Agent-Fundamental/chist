@@ -117,7 +117,11 @@ class TestHandoff(unittest.TestCase):
         self.assertNotIn('private words', content)
         with patch('sys.stdin', io.StringIO('['*2000 + ']'*2000)), patch('sys.stderr', io.StringIO()) as out:
             self.assertEqual(cli.main(['handoff', '--write']), 1)
-            self.assertIn('nested too deeply', out.getvalue())
+            self.assertRegex(out.getvalue(), 'nested too deeply|expected goal, done, next')
+        self.assertEqual((self.root/'.agents/task.md').read_text(), content)
+        with patch.object(json, 'loads', side_effect=RecursionError):
+            with self.assertRaisesRegex(ValueError, 'nested too deeply'):
+                handoff.write('[]')
 
     def test_trailing_space_in_repository_name(self):
         for name in ('sibling', 'sibling '):
