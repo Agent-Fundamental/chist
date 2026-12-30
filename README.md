@@ -11,7 +11,7 @@ Antigravity CLI sessions (`~/.gemini/antigravity-cli/brain/<uuid>/.system_genera
 ## Install
 
 ```
-git clone https://github.com/luongnamkhanh/chist.git ~/tools/claude-history
+git clone https://github.com/Agent-Fundamental/chist.git ~/tools/claude-history
 ln -s ~/tools/claude-history/chist ~/.local/bin/chist
 chist index           # initial full index of all existing sessions
 ```
